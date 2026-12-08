@@ -698,3 +698,40 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #1865f2; outline-
     display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; font-size: 26px; font-weight: 700; color: #1865f2;
     background: linear-gradient(90deg, rgba(255,255,255,0), #fff 65%); margin-bottom: env(safe-area-inset-bottom); }
 }
+
+/* ---------- màn hình làm bài: thanh tiến độ + dải phản hồi ---------- */
+.lt-bar { display: flex; gap: 5px; align-items: center; width: 100%; max-width: 800px; margin: 12px auto 0; padding: 0 20px; box-sizing: border-box; }
+.lt-bar i { flex: 1; height: 10px; border-radius: 99px; background: #e5e7eb; transition: background .3s; }
+.lt-bar i.cur { background: #cfe0fd; box-shadow: inset 0 0 0 2px var(--primary); }
+.lt-bar i.ok { background: #16a34a; }
+.lt-bar i.meh { background: #f5a524; }
+.lt-bar i.bad { background: #dc2626; }
+.lt-bar i.bn { flex: .7; }
+.lt-bar small { margin-left: 6px; color: var(--muted); font-weight: 700; white-space: nowrap; font-size: 13px; }
+.lt-card.is-bad { border-color: #f3b4b4; }
+.lt-foot-in .sp { flex: 1; }
+.lt-foot.ok, .lt-foot.bad { animation: ltSheet .22s ease-out; }
+.lt-foot.ok { background: #e7f8ea; border-top-color: #a7e3b1; }
+.lt-foot.bad { background: #fdeeee; border-top-color: #f3b4b4; }
+@keyframes ltSheet { from { transform: translateY(60%); opacity: .3; } to { transform: none; opacity: 1; } }
+.lt-sheet { flex: 1; display: flex; gap: 12px; align-items: center; min-width: 0; }
+.lt-sheet .ic { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 22px; font-weight: 800; }
+.lt-foot.ok .ic { background: #16a34a; animation: ltPop .35s ease-out; }
+.lt-foot.bad .ic { background: #dc2626; animation: shake .35s; }
+@keyframes ltPop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.lt-sheet .tx { font-size: 15px; line-height: 1.35; }
+.lt-sheet .tx .h { display: block; font-size: 19px; }
+.lt-foot.ok .tx { color: #0b6b1b; }
+.lt-foot.bad .tx { color: #a3161b; }
+.lt-foot.ok .btn.primary { background: #16a34a; border-color: #16a34a; }
+.lt-foot.bad .btn.primary { background: #dc2626; border-color: #dc2626; }
+.lt-bonus { background: #fff6dc; border: 1px solid #f3d27e; color: #7a4b00; border-radius: 10px; padding: 9px 12px; margin: 0 0 14px; font-size: 15px; }
+.lt-snd { font-size: 18px; padding: 4px 8px; }
+@media (max-width: 760px) {
+  .lt-bar { padding: 0 12px; margin-top: 8px; gap: 4px; }
+  .lt-foot-in { flex-wrap: wrap; }
+  .lt-sheet { flex-basis: 100%; }
+  .lt-foot.ok .lt-foot-in > .btn, .lt-foot.bad .lt-foot-in > .btn { flex: 1; }
+  .lt-sheet .ic { width: 36px; height: 36px; font-size: 19px; }
+  .lt-sheet .tx .h { font-size: 17px; }
+}

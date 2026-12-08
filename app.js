@@ -1511,6 +1511,27 @@ function mixedReviewIds(subj) {
 
 const LT = { qs: null, i: 0, ids: [], title: '', back: '#/luyen', res: null };
 const PRAISE = ['Chính xác! 🎉', 'Đúng rồi! 👏', 'Giỏi lắm! ⭐', 'Tuyệt vời! 🚀', 'Chuẩn luôn! ✅'];
+/* âm thanh phản hồi (tự tạo, không cần file); tắt/bật bằng nút 🔊 khi làm bài */
+const soundOn = () => DB.settings.sound !== false;
+let AC = null;
+function sfx(kind) {
+  if (kind === 'bad' && navigator.vibrate) { try { navigator.vibrate(80); } catch { /* */ } }
+  if (!soundOn()) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const t = AC.currentTime;
+    const notes = kind === 'ok' ? [[784, 0], [1175, .09]] : kind === 'win' ? [[784, 0], [988, .11], [1319, .22], [1568, .33]] : [[233, 0], [196, .13]];
+    for (const [f, d] of notes) {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = kind === 'bad' ? 'triangle' : 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + d);
+      g.gain.exponentialRampToValueAtTime(kind === 'bad' ? 0.12 : 0.16, t + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.3);
+      o.connect(g); g.connect(AC.destination); o.start(t + d); o.stop(t + d + 0.32);
+    }
+  } catch { /* máy không hỗ trợ âm thanh */ }
+}
 function startPractice(ids, title, opts = {}) {
   ids = ids.filter(id => SKILL[id]);
   if (!ids.length) return;
@@ -1529,7 +1550,7 @@ function startPractice(ids, title, opts = {}) {
     seen.add(g.q);
     return { id, g, tries: 0, hints: 0, ok: false, first: false, picked: null, wrong: [] };
   });
-  LT.i = 0; LT.ids = ids; LT.res = null; LT.xp0 = DB.xp.total || 0;
+  LT.i = 0; LT.ids = ids; LT.res = null; LT.xp0 = DB.xp.total || 0; LT.bonusDone = false;
   LT.exam = opts.exam || null; LT.t0 = Date.now();
   LT.title = title || (single ? SKILL[ids[0]].name : 'Luyện tập tổng hợp');
   if (!location.hash.startsWith('#/luyen/lam')) LT.back = location.hash || '#/luyen';
@@ -1547,33 +1568,38 @@ function renderPractice() {
 }
 function renderPracticeQ() {
   const el = $('#v-luyen'), q = LT.qs[LT.i], g = q.g, sk = SKILL[q.id];
-  const dots = LT.qs.map((x, k) => `<i class="${x.ok ? (x.first ? 'ok' : 'meh') : k === LT.i ? 'cur' : ''}">${x.ok ? '<span class="tick">✓</span>' : ''}</i>`).join('');
   const goal = +DB.settings.dailyGoal || 100, ex = !!LT.exam;
-  const prog = ex ? `<div class="lt-prog"><b>Câu ${LT.i + 1}/${LT.qs.length}</b><div class="mbar"><i style="width:${(LT.i + (q.ok ? 1 : 0)) / LT.qs.length * 100}%;background:var(--primary)"></i></div><small class="muted">đúng ${LT.qs.filter(x => x.first).length}</small></div>` : '';
+  const bar = `<div class="lt-bar" title="Câu ${LT.i + 1}/${LT.qs.length}">${LT.qs.map((x, k) => `<i class="${x.bonus ? 'bn ' : ''}${x.ok ? (x.first ? 'ok' : ex ? 'bad' : 'meh') : k === LT.i ? 'cur' : ''}"></i>`).join('')}<small>${q.bonus ? '🎁' : `${LT.i + 1}/${LT.qs.length}`}</small></div>`;
+  const sheet = q.fb === 'ok' || q.fb === 'bad';
+  const last = LT.i === LT.qs.length - 1;
   el.innerHTML = `
     <div class="lt-head">
       <a class="btn ghost sm" href="${esc(LT.back)}" title="Thoát lượt luyện tập" aria-label="Thoát">✕</a>
       <div class="lt-title"><b>${esc(LT.title)}</b><small>${esc(sk.name)} · ${SUBJ[sk.subj].icon} ${SUBJ[sk.subj].name} · ${sk.where}</small></div>
+      <button class="btn ghost sm lt-snd" id="ltSnd" title="${soundOn() ? 'Tắt' : 'Bật'} âm thanh" aria-label="${soundOn() ? 'Tắt' : 'Bật'} âm thanh">${soundOn() ? '🔊' : '🔇'}</button>
       ${ex ? `<span class="lt-xp" title="Thời gian làm bài (gợi ý ${LT.exam.min} phút)">⏱ <span id="ltTimer">${fmtDur(Date.now() - LT.t0)}</span></span>` : `<span class="lt-xp" title="Điểm hôm nay / mục tiêu">⚡ ${xpToday()} / ${goal}</span>`}
     </div>
-    <div class="lt-main"><div class="lt-card ${q.fb === 'ok' ? 'is-ok' : ''}">
+    ${bar}
+    <div class="lt-main"><div class="lt-card ${q.fb === 'ok' ? 'is-ok' : q.fb === 'bad' ? 'is-bad' : ''}">
+      ${q.bonus ? '<div class="lt-bonus">🎁 <b>Câu thưởng!</b> Em chỉ sai 1 câu. Làm đúng câu này ngay lần đầu thì câu sai được xoá.</div>' : ''}
       <div class="lt-q">${g.q}</div>
       ${g.kind !== 'choice'
         ? `<div class="lt-ans"><input id="ltIn" class="${g.kind}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${g.kind === 'text' ? 'Gõ câu trả lời' : 'Đáp án'}" value="${esc(q.last || '')}" ${q.ok ? 'disabled' : ''}>${g.unit ? `<span>${g.unit}</span>` : ''}</div>
            <p class="muted lt-help">${g.kind === 'text' ? 'Gõ tiếng Anh, không cần viết hoa.' : 'Nhập số nguyên, phân số (vd: −3/4) hoặc số thập phân (vd: 0,75).'}</p>`
         : `<div class="lt-choices">${g.choices.map((c, k) => `<button class="lt-ch${q.picked === k ? ' sel' : ''}${q.ok && k === g.ans ? ' right' : ''}${q.wrong.includes(k) ? ' wrong' : ''}" data-ch="${k}" ${q.ok || q.wrong.includes(k) ? 'disabled' : ''}><span class="k">${'ABCDE'[k]}</span><span>${c}</span></button>`).join('')}</div>`}
-      <div class="lt-fb ${q.fb || ''}">${q.fbText || ''}</div>
+      <div class="lt-fb ${q.fb === 'warn' ? 'warn' : ''}">${q.fb === 'warn' ? q.fbText : ''}</div>
       ${q.hints ? `<ol class="hints">${g.hints.slice(0, q.hints).map((h, k) => `<li><b>${k === g.hints.length - 1 ? '✔ Lời giải' : '💡 Gợi ý ' + (k + 1)}:</b> ${h}</li>`).join('')}</ol>` : ''}
     </div>
     ${ex ? `<p class="muted lt-tip">Như thi thật: mỗi câu chỉ trả lời <b>một lần</b>, không có gợi ý. Sai thì app hiện lời giải để em xem ngay.</p>` : `<p class="muted lt-tip">Mẹo: bấm <kbd>Enter</kbd> để kiểm tra${g.kind === 'choice' ? ', phím <kbd>1</kbd>–<kbd>' + g.choices.length + '</kbd> để chọn' : ''}. Đúng ngay lần đầu mà không xem gợi ý mới được tính vào mức <b>Thành thạo</b>.</p>`}
     </div>
-    <div class="lt-foot"><div class="lt-foot-in">
-      ${!ex && !q.ok && q.hints < g.hints.length ? `<button class="btn" id="ltHint">💡 ${q.hints ? 'Gợi ý tiếp' : 'Cần trợ giúp?'} <small class="muted">(${q.hints}/${g.hints.length})</small></button>` : '<span style="min-width:150px"></span>'}
-      ${ex ? prog : `<div class="lt-dots" title="Câu ${LT.i + 1}/${LT.qs.length}">${dots}</div>`}
-      ${q.ok ? `<button class="btn primary big" id="ltNext">${LT.i === LT.qs.length - 1 ? (ex ? 'Nộp bài 🏁' : 'Xem kết quả 🏁') : 'Câu tiếp →'}</button>`
-        : `<button class="btn primary big" id="ltCheck">Kiểm tra</button>`}
+    <div class="lt-foot ${sheet ? q.fb : ''}"><div class="lt-foot-in">
+      ${sheet ? `<div class="lt-sheet"><span class="ic">${q.fb === 'ok' ? '✓' : '✗'}</span><div class="tx">${q.fbText || ''}</div></div>`
+        : !ex && !q.ok && q.hints < g.hints.length ? `<button class="btn" id="ltHint">💡 ${q.hints ? 'Gợi ý tiếp' : 'Cần trợ giúp?'} <small class="muted">(${q.hints}/${g.hints.length})</small></button><span class="sp"></span>` : '<span class="sp"></span>'}
+      ${q.ok ? `<button class="btn primary big" id="ltNext">${last ? (ex ? 'Nộp bài 🏁' : 'Xem kết quả 🏁') : 'Tiếp tục →'}</button>`
+        : `${sheet && q.hints < g.hints.length ? `<button class="btn" id="ltHint">💡 Gợi ý tiếp</button>` : ''}<button class="btn primary big" id="ltCheck">${sheet ? 'Kiểm tra lại' : 'Kiểm tra'}</button>`}
     </div></div>`;
   $$('.lt-ch', el).forEach(b => (b.onclick = () => { q.picked = +b.dataset.ch; renderPracticeQ(); }));
+  $('#ltSnd').onclick = () => { DB.settings.sound = !soundOn(); save(); if (soundOn()) sfx('ok'); renderPracticeQ(); };
   const hb = $('#ltHint'); if (hb) hb.onclick = () => { if (g.kind !== 'choice') q.last = $('#ltIn').value; q.hints++; renderPracticeQ(); };
   const cb = $('#ltCheck'); if (cb) cb.onclick = practiceCheck;
   const nb = $('#ltNext'); if (nb) { nb.onclick = practiceNext; nb.focus(); }
@@ -1599,23 +1625,38 @@ function practiceCheck() {
   }
   if (LT.exam) {
     q.ok = true; q.first = right;
-    if (right) { addXP(10); q.fb = 'ok'; q.fbText = `${pick(PRAISE)} <b>+10 ⚡</b>`; }
-    else { q.hints = g.hints.length; q.fb = 'bad'; q.fbText = 'Chưa đúng. Em xem lời giải bên dưới để biết sai ở đâu.'; }
+    if (right) { addXP(10); q.fb = 'ok'; q.fbText = `<b class="h">${pick(PRAISE)}</b>+10 ⚡`; sfx('ok'); }
+    else { q.hints = g.hints.length; q.fb = 'bad'; q.fbText = '<b class="h">Chưa đúng</b>Xem lời giải phía trên để biết sai ở đâu.'; sfx('bad'); }
     return renderPracticeQ();
   }
   if (right) {
     q.ok = true; q.first = q.tries === 0 && q.hints === 0;
     const gain = q.first ? 10 : 3;
     addXP(gain);
-    q.fb = 'ok'; q.fbText = `${pick(PRAISE)} <b>+${gain} ⚡</b>${q.first ? '' : ' <small class="muted">(đúng sau khi thử lại / xem gợi ý)</small>'}`;
+    q.fb = 'ok'; q.fbText = `<b class="h">${pick(PRAISE)}</b>+${gain} ⚡${q.first ? '' : ' · đúng sau khi thử lại / xem gợi ý'}`;
+    sfx('ok');
   } else {
     q.tries++; q.fb = 'bad';
-    q.fbText = q.tries >= 2 && q.hints < g.hints.length ? 'Chưa đúng. Bấm <b>💡 Xem gợi ý</b> để làm từng bước nhé.' : 'Chưa đúng, em thử lại nhé! 💪';
+    // sai thì tự mở giải thích từng bước (lần 1: gợi ý, lần sau: thêm bước, cuối cùng là lời giải)
+    q.hints = Math.max(q.hints, Math.min(q.tries, g.hints.length));
+    const full = q.hints >= g.hints.length;
+    q.fbText = `<b class="h">Chưa đúng</b>${full ? 'Đọc lời giải phía trên rồi nhập lại đáp án nhé.' : 'Xem gợi ý phía trên rồi thử lại nhé! 💪'}`;
+    sfx('bad');
   }
   renderPracticeQ();
 }
 function practiceNext() {
   if (LT.i < LT.qs.length - 1) { LT.i++; return renderPracticeQ(); }
+  // chỉ sai 1 câu → cho 1 câu thưởng cùng dạng để gỡ
+  if (!LT.exam && !LT.bonusDone && LT.qs.length >= 4) {
+    const miss = LT.qs.map((x, k) => [x, k]).filter(([x]) => !x.first);
+    if (miss.length === 1) {
+      const [m, k] = miss[0];
+      LT.bonusDone = true;
+      LT.qs.push({ id: m.id, g: SKILL[m.id].gen(), tries: 0, hints: 0, ok: false, first: false, picked: null, wrong: [], bonus: true, of: k });
+      LT.i++; return renderPracticeQ();
+    }
+  }
   finishPractice();
 }
 function practiceKey(e) {
@@ -1627,6 +1668,9 @@ function practiceKey(e) {
   }
 }
 function finishPractice() {
+  const bq = LT.qs.find(x => x.bonus);
+  let redeemed = false;
+  if (bq) { if (bq.first) { LT.qs[bq.of].first = true; redeemed = true; } LT.qs = LT.qs.filter(x => !x.bonus); }
   const per = {};
   LT.qs.forEach(q => { const p = per[q.id] || (per[q.id] = { n: 0, c: 0 }); p.n++; if (q.first) p.c++; });
   const single = LT.ids.length === 1, changes = [];
@@ -1653,7 +1697,7 @@ function finishPractice() {
     if (DB.exams.length > 60) DB.exams.splice(0, DB.exams.length - 60);
   }
   addXP(bonus); logAct(); save();
-  LT.res = { changes, total, good, gained: (DB.xp.total || 0) - LT.xp0, exam };
+  LT.res = { changes, total, good, gained: (DB.xp.total || 0) - LT.xp0, exam, bonus: bq ? (redeemed ? 'ok' : 'miss') : '' };
   LT.qs = null;
   renderPractice();
 }
@@ -1668,6 +1712,7 @@ function renderPracticeEnd() {
     <div class="face">${face}</div>
     <h1>${msg}</h1>
     <p class="muted">${esc(LT.title)}</p>
+    ${r.bonus === 'ok' ? '<p class="lt-bonus">🎁 Câu thưởng làm đúng, câu sai đã được xoá!</p>' : r.bonus === 'miss' ? '<p class="muted">🎁 Câu thưởng chưa đúng. Không sao, luyện thêm lượt nữa nhé.</p>' : ''}
     <div class="end-stats">
       <div><b>${r.good}/${r.total}</b><small>đúng ngay lần đầu</small></div>
       <div><b>+${r.gained} ⚡</b><small>điểm nhận được</small></div>
@@ -1684,7 +1729,7 @@ function renderPracticeEnd() {
       ${rec && !(LT.ids.length === 1 && LT.ids[0] === rec.id) ? `<button class="btn primary" data-practice="${rec.id}">Tiếp: ${esc(rec.name)} →</button>` : ''}
     </div>
   </div></div>`;
-  if (up || ratio === 1) confetti();
+  if (up || ratio === 1) { confetti(); sfx('win'); }
 }
 function confetti() {
   const box = document.createElement('div'); box.className = 'confetti';
