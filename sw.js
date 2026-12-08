@@ -1,5 +1,5 @@
 /* Cho app chạy không cần mạng: lưu sẵn các file của app. Có mạng thì lấy bản mới nhất. */
-const CACHE = 'nhim-app-v2';
+const CACHE = 'nhim-app-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'dien-thoai.js', 'bao-cao.js', 'muc-luc.js', 'ky-nang.js', 'ky-nang-anh.js', 'ky-nang-mon.js',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'manifest.webmanifest', 'icon/icon-192.png', 'icon/icon-512.png', 'phien-ban.txt'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

@@ -192,16 +192,45 @@ function applyPresets() {
   return changed;
 }
 const fileExists = p => FILES.some(f => f.path === p);
-const book = p => DB.books[p] || (DB.books[p] = guessMeta(fileName(p)));
+/* Sách "ảo" dựng từ mục lục có sẵn (muc-luc.js): môn chưa có file PDF (VD trên điện thoại)
+   vẫn hiện đủ Chương → Bài, luyện tập và mức thành thạo. Không lưu vào DB. */
+const VPRE = 'muc-luc:';
+let VBOOKS = null;
+function vbooks() {
+  if (VBOOKS) return VBOOKS;
+  VBOOKS = {};
+  if (typeof PRESETS === 'undefined') return VBOOKS;
+  for (const [name, pr] of Object.entries(PRESETS)) {
+    const b = guessMeta(name);
+    b.pageOffset = pr.offset; b.virtual = true;
+    b.toc = pr.items.map(([d, title, pg, sol]) => {
+      const t = { title, page: pg + pr.offset, depth: d === 9 ? 0 : d, preset: true };
+      if (d === 9) t.extra = true;
+      if (sol) t.sol = sol + pr.offset;
+      return t;
+    });
+    VBOOKS[VPRE + name] = b;
+  }
+  return VBOOKS;
+}
+const book = p => DB.books[p] || (String(p).startsWith(VPRE) && vbooks()[p]) || (DB.books[p] = guessMeta(fileName(p)));
+/* sách dùng để dựng khoá học: file thật của môn, nếu môn chưa có file nào thì dùng sách ảo */
+function courseBooks(subject) {
+  const real = FILES.map(f => f.path).filter(p => book(p).subject === subject);
+  const has = new Set(real.map(p => book(p).type + '|' + (book(p).tap || '')));
+  // bù những cuốn còn thiếu (VD có Tập 1 mà chưa có Tập 2) bằng mục lục có sẵn
+  const virt = Object.keys(vbooks()).filter(p => { const b = vbooks()[p]; return b.subject === subject && !has.has(b.type + '|' + (b.tap || '')); });
+  return [...real, ...virt];
+}
 function autoTitle(p) {
   const b = book(p), s = SUBJ[b.subject];
   if (!s || b.subject === 'khac') return fileName(p).replace(/\.pdf$/i, '');
   return `${b.type === 'Khác' ? '' : b.type + ' '}${s.name} 7${b.tap ? ' – Tập ' + b.tap : ''}`;
 }
 const bookTitle = p => book(p).title || autoTitle(p);
-function sortedBooks(subject) {
+function sortedBooks(subject, course) {
   const order = SUBJECTS.map(s => s.id);
-  return FILES.map(f => f.path)
+  return (course ? courseBooks(subject) : FILES.map(f => f.path))
     .filter(p => !subject || book(p).subject === subject)
     .sort((a, b) => {
       const A = book(a), B = book(b);
@@ -209,7 +238,8 @@ function sortedBooks(subject) {
         || String(A.tap).localeCompare(String(B.tap)) || a.localeCompare(b);
     });
 }
-const subjectsWithBooks = () => SUBJECTS.filter(s => FILES.some(f => book(f.path).subject === s.id));
+const subjectsWithFiles = () => SUBJECTS.filter(s => FILES.some(f => book(f.path).subject === s.id));
+const subjectsWithBooks = () => SUBJECTS.filter(s => s.id !== 'khac' && courseBooks(s.id).length);
 const subjOfItem = o => book(o.path).subject;
 
 /* trang: số trang PDF ↔ số in trên sách */
@@ -259,7 +289,7 @@ function tocKeyed(p) {
 function courseTree(subject) {
   const units = [], byKey = new Map();
   // SGK trước để thứ tự chương theo SGK; sách khác ghép vào
-  for (const p of sortedBooks(subject)) {
+  for (const p of sortedBooks(subject, true)) {
     let curUnit = null;
     for (const { t, key } of tocKeyed(p)) {
       if (t.extra) continue;
@@ -756,7 +786,7 @@ function renderSide() {
 }
 function renderBookSelect() {
   const sel = $('#bookSelect');
-  const groups = subjectsWithBooks().map(s => `<optgroup label="${esc(s.icon + ' ' + s.name)}">${sortedBooks(s.id).map(p => `<option value="${esc(p)}" ${p === R.path ? 'selected' : ''}>${esc(bookTitle(p))}</option>`).join('')}</optgroup>`).join('');
+  const groups = subjectsWithFiles().map(s => `<optgroup label="${esc(s.icon + ' ' + s.name)}">${sortedBooks(s.id).map(p => `<option value="${esc(p)}" ${p === R.path ? 'selected' : ''}>${esc(bookTitle(p))}</option>`).join('')}</optgroup>`).join('');
   sel.innerHTML = (R.path ? '' : '<option value="">— Chọn sách —</option>') + groups;
 }
 function renderToc() {
@@ -937,7 +967,7 @@ function courseCardHTML(s) {
     : main ? `<span><small>Bắt đầu</small>${esc(bookTitle(main))}</span><button class="btn sm" data-open="${esc(main)}" data-page="${book(main).lastPage || 1}">Mở sách</button>` : '<span></span>';
   return `<div class="ccard">
     <div class="top"><div class="ic" style="--c:${s.color}22">${s.icon}</div><div><a class="nm" href="#/mon/${s.id}">${esc(s.name)} 7</a>
-      <div class="pct">${m.n ? `Thành thạo ${m.pct}% · ${m.counts[3]}/${m.n} kỹ năng` : `${books.length} cuốn sách`}</div></div></div>
+      <div class="pct">${m.n ? `Thành thạo ${m.pct}% · ${m.counts[3]}/${m.n} kỹ năng` : (books.length ? `${books.length} cuốn sách` : 'Học theo mục lục SGK')}</div></div></div>
     <div class="bd">${mbarHTML(m)}</div>
     <div class="nx">${nx}</div></div>`;
 }
@@ -978,7 +1008,7 @@ function renderHome() {
       ${ask.length ? `<h2>Câu hỏi đang chờ thầy/cô trả lời (${ask.length})</h2>${ask.slice(0, 5).map(n => itemCard('note', n)).join('')}` : ''}
 
       <h2>Môn học của em</h2>
-      ${FILES.length ? `<div class="course-cards">${subjectsWithBooks().map(courseCardHTML).join('')}</div>`
+      ${subjectsWithBooks().length ? `<div class="course-cards">${subjectsWithBooks().map(courseCardHTML).join('')}</div>`
         : PHONE ? `<div class="panel empty"><div class="big">📚</div>Chưa có sách trên điện thoại. Vào <a href="#/traodoi">🔄 Trao đổi</a> để thêm sách PDF.</div>`
         : `<div class="panel empty"><div class="big">📚</div>Chưa thấy sách. Chép file PDF sách giáo khoa vào thư mục <b>Nhim</b> rồi tải lại trang.</div>`}
 
@@ -1035,8 +1065,9 @@ function renderCourses() {
   const lessonRow = l => {
     const le = exBy.get(l.key) || [], ln = noteBy.get(l.key) || [], lc = cardBy.get(l.key) || [];
     const lm = mastery(le);
-    const sgk = l.refs.find(r => book(r.path).type === 'SGK') || l.refs[0];
-    const sbt = l.refs.find(r => book(r.path).type !== 'SGK');
+    const rr = l.refs.filter(r => fileExists(r.path));
+    const sgk = rr.find(r => book(r.path).type === 'SGK') || rr[0];
+    const sbt = rr.find(r => book(r.path).type !== 'SGK');
     const unitOf = units.find(u => u.lessons && u.lessons.includes(l));
     const sks = SKILL_SUBJ.includes(sid) ? skillsForTitle(l.title, (unitOf?.lessons || []).map(x => x.title), sid) : [];
     const solBtn = isTutor() && sbt && sbt.sol ? `<button class="btn sm ghost" data-open="${esc(sbt.path)}" data-page="${sbt.sol}" title="Phần lời giải trong SBT">📗 Lời giải</button>` : '';
@@ -1077,7 +1108,7 @@ function renderCourses() {
     <div class="crumb"><a href="#/mon">Môn học</a> › ${esc(s.name)} 7</div>
     <div class="course-hero">
       <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><h1>${esc(s.name)} 7</h1>
-        <div class="muted">${books.length} cuốn sách · ${skItems.length ? skItems.length + ' dạng luyện tập · ' : ''}${exs.length - skItems.length} bài tập · ${notes.length} ghi chú · ${cards.length} thẻ nhớ</div></div>
+        <div class="muted">${books.length ? books.length + ' cuốn sách' : 'Theo mục lục SGK (chưa có file sách)'} · ${skItems.length ? skItems.length + ' dạng luyện tập · ' : ''}${exs.length - skItems.length} bài tập · ${notes.length} ghi chú · ${cards.length} thẻ nhớ</div></div>
         ${mainBook ? `<button class="btn" data-open="${esc(mainBook)}" data-page="${book(mainBook).lastPage || 1}">📖 Mở ${esc(bookTitle(mainBook))}</button>` : ''}</div>
       <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><b>Mức thành thạo của môn: ${m.pct}%</b></div>
       <div style="margin:8px 0">${mbarHTML(m)}</div>
@@ -1104,7 +1135,7 @@ function renderLibrary() {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h1>📚 Sách</h1>
       <p class="muted" style="margin:0">${PHONE ? `${FILES.length} cuốn trên điện thoại. Thêm sách: bấm nút bên cạnh rồi chọn file PDF.` : `${FILES.length} cuốn trong thư mục Nhim. Thêm sách: chép file PDF vào thư mục rồi bấm Quét lại.`}</p></div>
       ${PHONE ? addBooksInputHTML('libAdd', '➕ Thêm sách') : '<button class="btn" id="rescan">🔄 Quét lại thư mục</button>'}</div>
-    ${FILES.length ? subjectsWithBooks().map(s => `<h2>${s.icon} ${esc(s.name)}</h2><div class="grid">${sortedBooks(s.id).map(bookCard).join('')}</div>`).join('')
+    ${FILES.length ? subjectsWithFiles().map(s => `<h2>${s.icon} ${esc(s.name)}</h2><div class="grid">${sortedBooks(s.id).map(bookCard).join('')}</div>`).join('')
       : '<div class="panel empty" style="margin-top:16px"><div class="big">📂</div>Chưa có file PDF nào.</div>'}
   </div>`;
   if (PHONE) bindAddBooks('libAdd', renderLibrary);
