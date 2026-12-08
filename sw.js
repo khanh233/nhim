@@ -1,5 +1,5 @@
 /* Cho app cháº¡y khÃ´ng cáº§n máº¡ng: lÆ°u sáºµn cÃ¡c file cá»§a app. CÃ³ máº¡ng thÃ¬ láº¥y báº£n má»›i nháº¥t. */
-const CACHE = 'nhim-app-v6';
+const CACHE = 'nhim-app-v7';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'dien-thoai.js', 'bao-cao.js', 'muc-luc.js', 'ky-nang.js', 'ky-nang-anh.js', 'ky-nang-mon.js',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'manifest.webmanifest', 'icon/icon-192.png', 'icon/icon-512.png', 'phien-ban.txt'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

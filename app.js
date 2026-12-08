@@ -1373,7 +1373,7 @@ function renderTutor() {
       setTutor(true); renderTutor(); toast('Đã vào chế độ gia sư');
     };
     $('#pinGo').onclick = go;
-    $$('#pin1, #pin2').forEach(i => (i.onkeydown = e => e.key === 'Enter' && go()));
+    $$('#pin1, #pin2').forEach(i => (i.onkeydown = e => { if (e.key === 'Enter') go(); }));
     return;
   }
   const t = today();
