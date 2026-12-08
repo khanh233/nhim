@@ -164,6 +164,9 @@ function mergeDB(inc, fromTutor) {
   const ex = new Map((DB.exams || []).map(e => [e.ts, e]));
   for (const e of inc.exams || []) if (!ex.has(e.ts)) { ex.set(e.ts, e); st.add++; }
   DB.exams = [...ex.values()].sort((a, b) => a.ts - b.ts).slice(-60);
+  const pl = new Map((DB.plog || []).map(r => [r.ts, r]));
+  for (const r of inc.plog || []) if (!pl.has(r.ts)) pl.set(r.ts, r);
+  DB.plog = [...pl.values()].sort((a, b) => a.ts - b.ts).slice(-800);
   for (const [p, b] of Object.entries(inc.books || {})) {
     const mine = DB.books[p];
     if (!mine) DB.books[p] = b;
@@ -243,7 +246,7 @@ function syncReminderHTML() {
   const s = syncInfo(), days = s.sentAt ? Math.floor((Date.now() - s.sentAt) / 864e5) : null;
   if (!FILES.length) return `<a class="exam-banner" href="#/traodoi" style="border-left-color:#1865f2;background:linear-gradient(90deg,#eef4ff,#fff);border-color:#c6d7fb"><span class="eb-ic">👋</span><span class="eb-tx"><b>Bắt đầu dùng app trên điện thoại</b><small>Nhận tiến trình từ gia sư và thêm sách PDF</small></span><span class="btn primary sm">Làm ngay →</span></a>`;
   if (days != null && days < 3) return '';
-  return `<a class="exam-banner" href="#/traodoi" style="border-left-color:#1865f2;background:linear-gradient(90deg,#eef4ff,#fff);border-color:#c6d7fb"><span class="eb-ic">📤</span><span class="eb-tx"><b>Gửi tiến trình cho gia sư</b><small>${days == null ? 'Em chưa gửi lần nào' : 'Đã ' + days + ' ngày chưa gửi'} – gửi để thầy/cô chấm bài và giữ bản sao lưu</small></span><span class="btn primary sm">Gửi →</span></a>`;
+  return `<div class="exam-banner" style="border-left-color:#1865f2;background:linear-gradient(90deg,#eef4ff,#fff);border-color:#c6d7fb"><span class="eb-ic">📤</span><span class="eb-tx"><b>Gửi tiến trình cho gia sư</b><small>${days == null ? 'Em chưa gửi lần nào' : 'Đã ' + days + ' ngày chưa gửi'} – gửi để thầy/cô chấm bài và giữ bản sao lưu</small></span><button class="btn primary sm" data-send>Gửi qua Zalo</button></div>`;
 }
 
 /* ---------- chạy không cần mạng (service worker) ---------- */
@@ -256,3 +259,6 @@ function registerSW() {
     };
   }).catch(e => console.warn('SW', e));
 }
+
+/* nút gửi nhanh ở bất kỳ đâu */
+document.addEventListener('click', e => { if (e.target.closest('[data-send]')) { e.preventDefault(); shareExport(); } });

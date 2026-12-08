@@ -75,7 +75,7 @@ const BOX_DAYS = [0, 1, 2, 4, 7, 15, 30];
 const EMPTY = () => ({
   version: 1, updatedAt: 0, books: {}, notes: [], exercises: [], cards: [], activity: {},
   settings: { studentName: '', tutorPin: '', dailyGoal: 100 }, last: null,
-  practice: {}, xp: { total: 0, days: {}, perfect: 0 }, exams: [], deleted: {},
+  practice: {}, xp: { total: 0, days: {}, perfect: 0 }, exams: [], deleted: {}, plog: [],
 });
 let DB = EMPTY();
 let FILES = [];
@@ -922,6 +922,7 @@ function sideHTML(active) {
       <a class="it" href="#/flashcard" style="--c:#0f6e56"><span class="ic">🃏</span>Thẻ nhớ<small>${due ? due + ' đến hạn' : ''}</small></a>
       <a class="it" href="#/baitap" style="--c:#e35c20"><span class="ic">✏️</span>Bài tập trong sách<small>${todo || ''}</small></a>
       <a class="it" href="#/ontap" style="--c:#6b3fd6"><span class="ic">📝</span>Đề cương ôn tập</a>
+      <a class="it" href="#/baocao" style="--c:#0f766e"><span class="ic">📊</span>Báo cáo tuần</a>
     </div>
     ${APP_VER ? `<div class="side-sec"><small>Phiên bản ${esc(APP_VER)}</small></div>` : ''}
   </aside>`;
@@ -971,7 +972,8 @@ function renderHome() {
 
       ${syncReminderHTML()}
       ${examBannerHTML()}
-      ${nu ? `<div class="up-next"><div><small>Việc nên làm tiếp</small><div class="tt">${nu.tx}</div></div>${nu.btn}</div>` : ''}
+      ${todayPlanHTML()}
+      ${nu && !['⚡', '🃏'].includes(nu.ic) ? `<div class="up-next"><div><small>Việc nên làm tiếp</small><div class="tt">${nu.tx}</div></div>${nu.btn}</div>` : ''}
 
       ${ask.length ? `<h2>Câu hỏi đang chờ thầy/cô trả lời (${ask.length})</h2>${ask.slice(0, 5).map(n => itemCard('note', n)).join('')}` : ''}
 
@@ -1330,7 +1332,7 @@ function renderTutor() {
   el.innerHTML = `<div class="wrap">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <div><h1>👩‍🏫 Góc gia sư</h1><p class="muted" style="margin:0">${APP_VER ? `Phiên bản app: <b>${esc(APP_VER)}</b> · ` : ''}Trong chế độ này: xem/sửa lời giải, gợi ý, hạn nộp; chấm bài; trả lời câu hỏi của em.</p></div>
-      <button class="btn" id="tutorOut">🚪 Thoát chế độ gia sư</button></div>
+      <span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="#/baocao">📊 Báo cáo tuần cho phụ huynh</a><button class="btn" id="tutorOut">🚪 Thoát chế độ gia sư</button></span></div>
 
     <h2>📥 Bài chờ chấm (${waiting.length})</h2>
     ${waiting.length ? waiting.map(x => itemCard('ex', x)).join('') : '<p class="muted">Không có bài nào chờ chấm.</p>'}
@@ -1415,9 +1417,9 @@ function skillItems(sid, units) {
   if (!SKILL_SUBJ.includes(sid)) return [];
   units = units || courseTree(sid).units;
   const keyOf = {};
-  if (sid === 'toan') units.forEach(u => (u.lessons || []).forEach(l => { const m = normalize(l.title).match(/^bai (\d+)\b/); if (m) keyOf[m[1]] = l.key; }));
-  else units.forEach(u => { const m = normalize(u.title).match(/^unit (\d+)\b/); if (m) keyOf[m[1]] = u.key; });
-  return SKILLS.filter(s => s.subj === sid).map(s => ({ _skill: true, id: s.id, title: s.name, where: s.where, level: skLevel(s.id), key: keyOf[s.bai || s.unit] || '_none' }));
+  if (sid !== 'anh') units.forEach(u => (u.lessons || []).forEach(l => skillsForTitle(l.title, [], sid).forEach(s => { if (!keyOf[s.id]) keyOf[s.id] = l.key; })));
+  else units.forEach(u => { const m = normalize(u.title).match(/^unit (\d+)\b/); if (m) SKILLS.forEach(s => { if (s.subj === 'anh' && s.unit === +m[1]) keyOf[s.id] = u.key; }); });
+  return SKILLS.filter(s => s.subj === sid).map(s => ({ _skill: true, id: s.id, title: s.name, where: s.where, level: skLevel(s.id), key: keyOf[s.id] || '_none' }));
 }
 const allSkillItems = () => SKILL_SUBJ.flatMap(sid => skillItems(sid));
 /* điểm ⚡ */
@@ -1589,6 +1591,7 @@ function finishPractice() {
   const total = LT.qs.length, good = LT.qs.filter(q => q.first).length;
   if (good === total) DB.xp.perfect = (DB.xp.perfect || 0) + 1;
   DB.xp.rounds = (DB.xp.rounds || 0) + 1;
+  logRound(LT.qs, !!LT.exam);
   let exam = null;
   if (LT.exam) {
     const wrong = [...new Set(LT.qs.filter(q => !q.first).map(q => q.id))];
@@ -1660,9 +1663,9 @@ function renderSkillMap() {
   if (loose.length) groups.push({ title: 'Các dạng khác', its: loose });
   const rec = recommendSkill(sid), mix = mixedReviewIds(sid);
   el.innerHTML = `<div class="wrap">
-    <div class="subj-tabs">${SKILL_SUBJ.map(k => { const n = SKILLS.filter(s => s.subj === k).length, ms = SKILLS.filter(s => s.subj === k && skLevel(s.id) === 3).length; return `<a href="#/luyen/${k}" class="${k === sid ? 'on' : ''}" style="--c:${SUBJ[k].color}">${SUBJ[k].icon} ${esc(SUBJ[k].name)} <small>${ms}/${n}</small></a>`; }).join('')}</div>
+    <div class="subj-tabs">${SKILL_SUBJ.map(k => { const n = SKILLS.filter(s => s.subj === k).length, ms = SKILLS.filter(s => s.subj === k && skLevel(s.id) === 3).length; return `<a href="#/luyen/${k}" class="${k === sid ? 'on' : ''}" style="--c:${SUBJ[k].color}">${SUBJ[k].icon} ${esc(({ khtn: 'KHTN', lsdl: 'Sử – Địa' })[k] || SUBJ[k].name)} <small>${ms}/${n}</small></a>`; }).join('')}</div>
     <div class="course-head"><div class="big">${sj.icon}</div><div style="flex:1"><h1>Luyện tập ${esc(sj.name)} 7</h1>
-      <div class="muted">${pool.length} dạng bài theo ${sid === 'toan' ? 'từng bài SGK' : '12 Unit của SGK'}. Mỗi lần luyện là một đề mới, máy chấm ngay, có gợi ý từng bước.</div></div>
+      <div class="muted">${pool.length} dạng bài theo ${sid === 'anh' ? '12 Unit của SGK' : 'từng bài SGK'}. Mỗi lần luyện là một đề mới, máy chấm ngay, có gợi ý từng bước.</div></div>
       ${mix.length ? `<button class="btn" data-practice="${mix.join(',')}" data-ptitle="Ôn tập hỗn hợp">🔀 Ôn hỗn hợp</button>` : ''}
       ${rec ? `<button class="btn primary" data-practice="${rec.id}">▶ Luyện tiếp: ${esc(rec.name)}</button>` : ''}</div>
     <div class="stats">
@@ -1690,7 +1693,7 @@ function renderSkillMap() {
 function tutorPracticeHTML() {
   const done = SKILLS.filter(s => DB.practice[s.id]);
   const items = allSkillItems(), m = mastery(items);
-  return `<h2>⚡ Luyện tập tự chấm (Toán, Tiếng Anh)</h2>
+  return `<h2>⚡ Luyện tập tự chấm (Toán, Tiếng Anh, KHTN, Sử–Địa)</h2>
     <div class="panel" style="overflow:auto">
       <p style="margin-top:0">Đã luyện <b>${done.length}/${SKILLS.length}</b> dạng · thành thạo <b>${m.counts[3]}</b> · làm quen <b>${m.counts[2]}</b> · tổng <b>${DB.xp.rounds || 0}</b> lượt · ⚡ ${DB.xp.total || 0} điểm</p>
       ${done.length ? `<table class="tbl"><tr><th>Dạng bài</th><th>Môn · bài</th><th>Mức</th><th>Số lượt</th><th>Đúng ngay</th><th>Lần cuối</th><th></th></tr>
@@ -1705,9 +1708,9 @@ function tutorPracticeHTML() {
 /* =====================================================================
    ÔN THI (cuối kỳ I…): phạm vi do gia sư đặt, điểm sẵn sàng, đề thi thử có tính giờ
    ===================================================================== */
-const EXAM_DEF = () => ({ name: 'Cuối kỳ I', date: '', toan: [1, 19], anh: [1, 6] });
+const EXAM_DEF = () => ({ name: 'Cuối kỳ I', date: '', toan: [1, 19], anh: [1, 6], khtn: [1, 20] });
 const examCfg = () => Object.assign(EXAM_DEF(), DB.settings.exam || {});
-const EXAM_N = { toan: 20, anh: 20 }, EXAM_MIN = { toan: 45, anh: 30 };
+const EXAM_N = { toan: 20, anh: 20, khtn: 20 }, EXAM_MIN = { toan: 45, anh: 30, khtn: 30 };
 const skNum = s => +(s.bai || s.unit);
 function examSkills(subj) {
   const r = examCfg()[subj]; if (!r) return [];
@@ -1851,13 +1854,13 @@ function examSettingsHTML() {
     <div class="row">
       <label>Tên kỳ thi<input id="exName" value="${esc(c.name)}" placeholder="Cuối kỳ I"></label>
       <label>Ngày thi<input id="exDate" type="date" value="${esc(c.date)}"></label>
-      ${rng('toan', 'Toán: Bài', 37)} ${rng('anh', 'Tiếng Anh: Unit', 12)}</div>
-    <p class="muted" style="font-size:13px;margin:0 0 10px">Gợi ý phạm vi: Giữa kỳ I – Toán Bài 1–10, Anh Unit 1–3 · Cuối kỳ I – Bài 1–19, Unit 1–6 · Giữa kỳ II – Bài 20–30, Unit 7–9 · Cuối kỳ II – Bài 20–37, Unit 7–12.</p>`;
+      ${rng('toan', 'Toán: Bài', 37)} ${rng('anh', 'Tiếng Anh: Unit', 12)} ${rng('khtn', 'KHTN: Bài', 42)}</div>
+    <p class="muted" style="font-size:13px;margin:0 0 10px">Gợi ý phạm vi: Giữa kỳ I – Toán Bài 1–10, Anh Unit 1–3 · Cuối kỳ I – Bài 1–19, Unit 1–6, KHTN Bài 1–20 · Giữa kỳ II – Bài 20–30, Unit 7–9 · Cuối kỳ II – Bài 20–37, Unit 7–12, KHTN Bài 21–42.</p>`;
 }
 function readExamSettings() {
   const v = id => Math.max(1, +$(id).value || 1);
   const r = (sid) => { const a = v('#ex_' + sid + '0'), b = v('#ex_' + sid + '1'); return [Math.min(a, b), Math.max(a, b)]; };
-  DB.settings.exam = { name: $('#exName').value.trim() || 'Cuối kỳ I', date: $('#exDate').value, toan: r('toan'), anh: r('anh') };
+  DB.settings.exam = { name: $('#exName').value.trim() || 'Cuối kỳ I', date: $('#exDate').value, toan: r('toan'), anh: r('anh'), khtn: r('khtn') };
 }
 
 /* huy hiệu */
@@ -1889,7 +1892,7 @@ function badgeStats() {
 /* =====================================================================
    ĐIỀU HƯỚNG
    ===================================================================== */
-const VIEWS = { tongquan: renderHome, luyen: renderPractice, mon: renderCourses, thuvien: renderLibrary, doc: renderReaderView, baitap: renderExercises, ontap: renderReview, flashcard: renderCards, giasu: renderTutor, onthi: renderExam, traodoi: renderExchange };
+const VIEWS = { tongquan: renderHome, luyen: renderPractice, mon: renderCourses, thuvien: renderLibrary, doc: renderReaderView, baitap: renderExercises, ontap: renderReview, flashcard: renderCards, giasu: renderTutor, onthi: renderExam, traodoi: renderExchange, baocao: renderReport };
 function currentView() { const v = (location.hash.match(/^#\/(\w+)/) || [])[1]; return VIEWS[v] ? v : 'tongquan'; }
 function route() {
   const name = currentView();

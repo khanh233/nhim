@@ -613,3 +613,72 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #1865f2; outline-
 .xbooks li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eef0f3; }
 .xbooks li span { flex: 1; }
 @media (max-width: 760px) { .xbox .btn.big { width: 100%; text-align: center; } }
+
+/* ---------- nhiệm vụ hôm nay ---------- */
+.plan { background: #fff; border: 1px solid var(--line, #e3e6ea); border-radius: 14px; padding: 12px 14px; margin: 12px 0; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.plan.all { border-color: #9fe0a8; background: linear-gradient(90deg, #effbf1, #fff); }
+.plan-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 16px; }
+.plan-n { background: #eef4ff; color: #1865f2; font-weight: 700; border-radius: 99px; padding: 2px 10px; font-size: 13px; }
+.plan.all .plan-n { background: #d8f5dc; color: #0a7d1b; }
+.plan-done { color: #0a7d1b; font-weight: 600; margin: 2px 0 6px; }
+.plan-it { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #f0f1f3; }
+.plan-it:first-of-type { border-top: 0; }
+.plan-it .ck { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 2px solid #c3c8cf; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px; }
+.plan-it.ok .ck { background: #00a60e; border-color: #00a60e; }
+.plan-it .tx { flex: 1; line-height: 1.35; }
+.plan-it.ok .tx { color: #6b7280; text-decoration: line-through; }
+.plan-it .btn { flex: none; }
+
+/* ---------- báo cáo tuần ---------- */
+.rp { max-width: 900px; }
+.rp-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 14px; }
+.rp-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.rp-head h1 { margin: 0; }
+.rp-logo { font-size: 42px; }
+.rp-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.rp-kpis > div, .rp-ready > div { background: #fff; border: 1px solid var(--line, #e3e6ea); border-radius: 12px; padding: 12px; text-align: center; }
+.rp-kpis b, .rp-ready b { display: block; font-size: 24px; }
+.rp-kpis small, .rp-ready small { color: #6b7280; }
+.rp-ready { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.rp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rp .panel { margin-bottom: 14px; }
+.rp .panel h3 { margin: 0 0 8px; }
+.rp ul { margin: 0; padding-left: 20px; line-height: 1.6; }
+.rp-bars { display: flex; align-items: flex-end; gap: 8px; height: 130px; }
+.rp-bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; height: 100%; }
+.rp-bars i { display: block; width: 70%; background: #1865f2; border-radius: 5px 5px 0 0; }
+.rp-foot { font-size: 12.5px; }
+@media (max-width: 700px) {
+  .rp-kpis { grid-template-columns: 1fr 1fr; }
+  .rp-grid { grid-template-columns: 1fr; }
+  .plan-it { flex-wrap: wrap; }
+}
+@media print {
+  .rp .panel, .rp-kpis > div, .rp-ready > div { box-shadow: none; break-inside: avoid; }
+  .rp textarea { border: 0; resize: none; }
+  .rp-bars i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* điện thoại: gọn hơn, ít phải cuộn */
+.plan-rp { display: inline-block; margin-top: 6px; font-size: 13.5px; font-weight: 600; text-decoration: none; color: var(--primary, #1865f2); }
+@media (max-width: 760px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .kpi { flex-direction: column; text-align: center; gap: 6px; padding: 10px 6px; }
+  .kpi .ring, .kpi .ring svg { width: 56px; height: 56px; }
+  .kpi .ring b { font-size: 14px; }
+  .kpi .big { font-size: 24px; }
+  .kpi .t { font-size: 12.5px; line-height: 1.25; }
+  .kpi .d { font-size: 11.5px; }
+  .welcome { margin-bottom: 12px; }
+  .subj-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; }
+  .subj-tabs a { flex: 1 0 auto; padding: 7px 10px; font-size: 14px; white-space: nowrap; }
+  .course-head .big { display: none; }
+  .course-head > .btn, .course-head > button { flex: 1 1 100%; white-space: normal; text-align: center; }
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stats .stat { padding: 10px 8px; }
+  .stats .stat .num { font-size: 20px; }
+  .stats .stat .lbl { font-size: 12px; }
+  .exam-banner { padding: 10px 12px; gap: 10px; flex-wrap: wrap; }
+  .lt-ch { min-height: 48px; }
+  .btn { min-height: 38px; }
+}
