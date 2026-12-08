@@ -161,6 +161,8 @@ function mergeDB(inc, fromTutor) {
   const x = inc.xp || {};
   DB.xp = { total: Math.max(DB.xp.total || 0, x.total || 0), days: maxMap(DB.xp.days, x.days), perfect: Math.max(DB.xp.perfect || 0, x.perfect || 0), rounds: Math.max(DB.xp.rounds || 0, x.rounds || 0) };
   DB.activity = maxMap(DB.activity, inc.activity);
+  const M = DB.miss || (DB.miss = {});
+  for (const [id, m] of Object.entries(inc.miss || {})) if (!M[id] || (m.ts || 0) > (M[id].ts || 0)) M[id] = m;
   const ex = new Map((DB.exams || []).map(e => [e.ts, e]));
   for (const e of inc.exams || []) if (!ex.has(e.ts)) { ex.set(e.ts, e); st.add++; }
   DB.exams = [...ex.values()].sort((a, b) => a.ts - b.ts).slice(-60);

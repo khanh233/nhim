@@ -75,7 +75,7 @@ const BOX_DAYS = [0, 1, 2, 4, 7, 15, 30];
 const EMPTY = () => ({
   version: 1, updatedAt: 0, books: {}, notes: [], exercises: [], cards: [], activity: {},
   settings: { studentName: '', tutorPin: '', dailyGoal: 100 }, last: null,
-  practice: {}, xp: { total: 0, days: {}, perfect: 0 }, exams: [], deleted: {}, plog: [],
+  practice: {}, xp: { total: 0, days: {}, perfect: 0 }, exams: [], deleted: {}, plog: [], miss: {},
 });
 let DB = EMPTY();
 let FILES = [];
@@ -1010,13 +1010,14 @@ function renderHome() {
           <circle cx="37" cy="37" r="30" fill="none" stroke="${pct >= 1 ? '#00a60e' : '#1865f2'}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 37 37)"/></svg>
           <b>${Math.round(pct * 100)}%</b></div>
           <div><div class="t">Mục tiêu hôm nay</div><div class="d">⚡ ${xt} / ${goal} điểm${pct >= 1 ? ' · Đã đạt 🎉' : ''}</div></div></div>
-        <div class="kpi"><div class="big">🔥 ${calcStreak()}</div><div><div class="t">ngày học liên tiếp</div><div class="d">Kỷ lục: ${bestStreak()} ngày</div></div></div>
+        <div class="kpi"><div class="big">🔥 ${calcStreak()}</div><div><div class="t">ngày học liên tiếp</div><div class="d">Kỷ lục: ${bestStreak()} ngày${nextMsText()}</div></div></div>
         <div class="kpi"><div class="big" style="color:var(--mastery)">${all.counts[3]}</div><div><div class="t">kỹ năng thành thạo</div><div class="d">trên ${all.n} · ${all.pct}% tổng</div></div></div>
       </div>
 
       ${syncReminderHTML()}
       ${examBannerHTML()}
       ${todayPlanHTML()}
+      ${missBookHTML()}
       ${nu && !['⚡', '🃏'].includes(nu.ic) ? `<div class="up-next"><div><small>Việc nên làm tiếp</small><div class="tt">${nu.tx}</div></div>${nu.btn}</div>` : ''}
 
       ${ask.length ? `<h2>Câu hỏi đang chờ thầy/cô trả lời (${ask.length})</h2>${ask.slice(0, 5).map(n => itemCard('note', n)).join('')}` : ''}
@@ -1689,15 +1690,18 @@ function finishPractice() {
   if (good === total) DB.xp.perfect = (DB.xp.perfect || 0) + 1;
   DB.xp.rounds = (DB.xp.rounds || 0) + 1;
   logRound(LT.qs, !!LT.exam);
+  updateMiss(LT.qs);
+  const streakMs = streakMilestoneNow();
   let exam = null;
   if (LT.exam) {
     const wrong = [...new Set(LT.qs.filter(q => !q.first).map(q => q.id))];
     exam = { ts: Date.now(), d: today(), subj: LT.exam.subj, name: LT.exam.name, n: total, c: good, sec: Math.round((Date.now() - LT.t0) / 1000), wrong };
+    if (LT.exam.short) exam.short = 1;
     (DB.exams || (DB.exams = [])).push(exam);
     if (DB.exams.length > 60) DB.exams.splice(0, DB.exams.length - 60);
   }
   addXP(bonus); logAct(); save();
-  LT.res = { changes, total, good, gained: (DB.xp.total || 0) - LT.xp0, exam, bonus: bq ? (redeemed ? 'ok' : 'miss') : '' };
+  LT.res = { changes, total, good, gained: (DB.xp.total || 0) - LT.xp0, exam, bonus: bq ? (redeemed ? 'ok' : 'miss') : '', streakMs };
   LT.qs = null;
   renderPractice();
 }
@@ -1712,6 +1716,7 @@ function renderPracticeEnd() {
     <div class="face">${face}</div>
     <h1>${msg}</h1>
     <p class="muted">${esc(LT.title)}</p>
+    ${streakMsHTML(r.streakMs)}
     ${r.bonus === 'ok' ? '<p class="lt-bonus">🎁 Câu thưởng làm đúng, câu sai đã được xoá!</p>' : r.bonus === 'miss' ? '<p class="muted">🎁 Câu thưởng chưa đúng. Không sao, luyện thêm lượt nữa nhé.</p>' : ''}
     <div class="end-stats">
       <div><b>${r.good}/${r.total}</b><small>đúng ngay lần đầu</small></div>
@@ -1729,7 +1734,7 @@ function renderPracticeEnd() {
       ${rec && !(LT.ids.length === 1 && LT.ids[0] === rec.id) ? `<button class="btn primary" data-practice="${rec.id}">Tiếp: ${esc(rec.name)} →</button>` : ''}
     </div>
   </div></div>`;
-  if (up || ratio === 1) { confetti(); sfx('win'); }
+  if (up || ratio === 1 || r.streakMs) { confetti(); sfx('win'); }
 }
 function confetti() {
   const box = document.createElement('div'); box.className = 'confetti';
@@ -1764,6 +1769,7 @@ function renderSkillMap() {
     <div class="subj-tabs">${SKILL_SUBJ.map(k => { const n = SKILLS.filter(s => s.subj === k).length, ms = SKILLS.filter(s => s.subj === k && skLevel(s.id) === 3).length; return `<a href="#/luyen/${k}" class="${k === sid ? 'on' : ''}" style="--c:${SUBJ[k].color}">${SUBJ[k].icon} ${esc(({ khtn: 'KHTN', lsdl: 'Sử – Địa' })[k] || SUBJ[k].name)} <small>${ms}/${n}</small></a>`; }).join('')}</div>
     <div class="course-head"><div class="big">${sj.icon}</div><div style="flex:1"><h1>Luyện tập ${esc(sj.name)} 7</h1>
       <div class="muted">${pool.length} dạng bài theo ${sid === 'anh' ? '12 Unit của SGK' : 'từng bài SGK'}. Mỗi lần luyện là một đề mới, máy chấm ngay, có gợi ý từng bước.</div></div>
+      ${missIds(sid).length ? `<button class="btn miss-btn" data-practice="${missIds(sid).join(',')}" data-ptitle="Làm lại câu sai – ${esc(sj.name)}">🔁 Làm lại câu sai <small>(${missIds(sid).length})</small></button>` : ''}
       ${mix.length ? `<button class="btn" data-practice="${mix.join(',')}" data-ptitle="Ôn tập hỗn hợp">🔀 Ôn hỗn hợp</button>` : ''}
       ${rec ? `<button class="btn primary" data-practice="${rec.id}">▶ Luyện tiếp: ${esc(rec.name)}</button>` : ''}</div>
     <div class="stats">
@@ -1809,6 +1815,7 @@ function tutorPracticeHTML() {
 const EXAM_DEF = () => ({ name: 'Cuối kỳ I', date: '', toan: [1, 19], anh: [1, 6], khtn: [1, 20] });
 const examCfg = () => Object.assign(EXAM_DEF(), DB.settings.exam || {});
 const EXAM_N = { toan: 20, anh: 20, khtn: 20 }, EXAM_MIN = { toan: 45, anh: 30, khtn: 30 };
+const SHORT_N = { toan: 7, anh: 10, khtn: 10 }, SHORT_MIN = 15;
 const skNum = s => +(s.bai || s.unit);
 function examSkills(subj) {
   const r = examCfg()[subj]; if (!r) return [];
@@ -1831,8 +1838,8 @@ function weakIds(subj, n = 5) {
   return ids;
 }
 /* đề thi thử: phủ đều các dạng trong phạm vi, dạng yếu có thể ra 2 câu, xếp theo thứ tự SGK */
-function startExam(subj) {
-  const list = examSkills(subj), N = EXAM_N[subj] || 20;
+function startExam(subj, short) {
+  const list = examSkills(subj), N = short ? (SHORT_N[subj] || 10) : (EXAM_N[subj] || 20);
   if (!list.length) return toast('Chưa có dạng bài nào trong phạm vi thi');
   let order = shuffle(list.slice()).slice(0, N).map(s => s.id);
   const extra = shuffle(list.slice()).sort((a, b) => skLevel(a.id) - skLevel(b.id)).map(s => s.id);
@@ -1840,7 +1847,7 @@ function startExam(subj) {
   const idx = id => SKILLS.indexOf(SKILL[id]);
   order.sort((a, b) => idx(a) - idx(b));
   const c = examCfg();
-  startPractice([...new Set(order)], `Đề thi thử ${c.name} – ${SUBJ[subj].name}`, { order, exam: { subj, name: c.name, min: EXAM_MIN[subj] || 30 } });
+  startPractice([...new Set(order)], `${short ? 'Đề ngắn 15 phút' : 'Đề thi thử ' + c.name} – ${SUBJ[subj].name}`, { order, exam: { subj, name: c.name, min: short ? SHORT_MIN : (EXAM_MIN[subj] || 30), short: !!short } });
 }
 setInterval(() => { const t = document.getElementById('ltTimer'); if (t && LT.qs && LT.exam) t.textContent = fmtDur(Date.now() - LT.t0); }, 1000);
 
@@ -1896,6 +1903,7 @@ function renderExam() {
         ${mbarHTML(m)}
         <div class="es-btns">
           <button class="btn primary" data-exam="${sid}">📝 Đề thi thử <small>(${EXAM_N[sid]} câu · ~${EXAM_MIN[sid]} phút)</small></button>
+          <button class="btn" data-exam="${sid}" data-short="1">⏱️ Đề ngắn <small>(${SHORT_N[sid] || 10} câu · ~${SHORT_MIN} phút)</small></button>
           <button class="btn" data-practice="${weakIds(sid).join(',')}" data-ptitle="Ôn chỗ yếu – ${SUBJ[sid].name}">🎯 Ôn chỗ yếu</button></div>
         <div class="es-ch">${groups.map(g => { const gm = mastery(g.its); return `<div class="ch-row">
           <span class="nm">${esc(g.title)}</span>
@@ -1911,7 +1919,7 @@ function renderExam() {
 
     <h2>Lịch sử đề thi thử</h2>
     <div class="panel" style="overflow:auto">${hist.length ? `<table class="tbl"><tr><th>Ngày</th><th>Môn</th><th>Điểm</th><th>Đúng</th><th>Thời gian</th><th>Dạng còn sai</th></tr>
-      ${hist.map(e => { const sc = e.c / e.n; return `<tr><td>${fmtDate(e.d)}</td><td>${SUBJ[e.subj].icon} ${esc(SUBJ[e.subj].name)}</td>
+      ${hist.map(e => { const sc = e.c / e.n; return `<tr><td>${fmtDate(e.d)}</td><td>${SUBJ[e.subj].icon} ${esc(SUBJ[e.subj].name)}${e.short ? ' <small class="muted">· đề ngắn</small>' : ''}</td>
         <td><b style="color:${sc >= .8 ? 'var(--ok)' : sc >= .5 ? 'var(--warn)' : 'var(--bad)'}">${fmtScore(e.c, e.n)}</b></td><td>${e.c}/${e.n}</td><td>${fmtDur(e.sec * 1000)}</td>
         <td>${e.wrong.length ? `<button class="btn sm ghost" data-practice="${e.wrong.join(',')}" data-ptitle="Ôn các dạng sai">${e.wrong.length} dạng · ôn lại</button>` : '–'}</td></tr>`; }).join('')}</table>`
       : '<p class="muted" style="margin:0">Em chưa làm đề thi thử nào. Nên làm ít nhất 1 đề mỗi môn mỗi tuần, và thêm vài đề trong tuần trước khi thi.</p>'}</div>
@@ -1920,6 +1928,7 @@ function renderExam() {
 }
 function renderExamEnd(el, r) {
   const e = r.exam, sc = e.c / e.n;
+  if (r.streakMs) setTimeout(() => { confetti(); sfx('win'); }, 50);
   const face = sc >= .9 ? '🏆' : sc >= .8 ? '🌟' : sc >= .5 ? '💪' : '🌱';
   const msg = sc >= .9 ? 'Xuất sắc! Em đã sẵn sàng.' : sc >= .8 ? 'Rất tốt! Ôn thêm vài dạng còn sai là chắc.' : sc >= .5 ? 'Khá! Ôn lại các dạng sai rồi làm đề khác nhé.' : 'Chưa sao, ôn từng dạng sai rồi làm lại đề.';
   const prev = (DB.exams || []).filter(x => x.subj === e.subj && x !== e).slice(-1)[0];
@@ -1927,6 +1936,7 @@ function renderExamEnd(el, r) {
     <div class="face">${face}</div>
     <h1>${msg}</h1>
     <p class="muted">${esc(LT.title)}</p>
+    ${streakMsHTML(r.streakMs)}
     <div class="end-stats">
       <div><b style="font-size:34px">${fmtScore(e.c, e.n)}</b><small>điểm (thang 10)${prev ? ` · lần trước ${fmtScore(prev.c, prev.n)}` : ''}</small></div>
       <div><b>${e.c}/${e.n}</b><small>câu đúng</small></div>
@@ -1938,7 +1948,7 @@ function renderExamEnd(el, r) {
     <div class="end-btns">
       <a class="btn" href="#/onthi">← Trang ôn thi</a>
       ${e.wrong.length ? `<button class="btn primary" data-practice="${e.wrong.join(',')}" data-ptitle="Ôn các dạng sai trong đề">🎯 Ôn tất cả dạng sai</button>` : ''}
-      <button class="btn" data-exam="${e.subj}">📝 Làm đề khác</button>
+      <button class="btn" data-exam="${e.subj}"${e.short ? ' data-short="1"' : ''}>📝 Làm đề khác</button>
     </div>
   </div></div>`;
   if (sc >= .8) confetti();
@@ -1970,6 +1980,8 @@ const BADGES = [
   { ic: '🏆', name: 'Chinh phục chương', desc: 'Thành thạo mọi dạng của một chương', ok: s => s.fullUnit },
   { ic: '🔥', name: 'Lửa 3 ngày', desc: 'Học 3 ngày liên tiếp', ok: s => s.best >= 3 },
   { ic: '💎', name: 'Bền bỉ cả tuần', desc: 'Học 7 ngày liên tiếp', ok: s => s.best >= 7 },
+  { ic: '⭐', name: 'Nhím ngôi sao', desc: 'Học 14 ngày liên tiếp', ok: s => s.best >= 14 },
+  { ic: '👑', name: 'Nhím vua', desc: 'Học 30 ngày liên tiếp', ok: s => s.best >= 30 },
   { ic: '📅', name: 'Về đích', desc: 'Đạt mục tiêu điểm của một ngày', ok: s => s.goalDays >= 1 },
   { ic: '⚡', name: 'Nghìn điểm', desc: 'Tích luỹ 1.000 điểm', ok: s => s.total >= 1000 },
   { ic: '📝', name: 'Chăm ghi chép', desc: 'Có 20 ghi chú ôn tập', ok: s => s.notes >= 20 },
@@ -1996,6 +2008,7 @@ function route() {
   const name = currentView();
   $$('.view').forEach(e => (e.hidden = e.id !== 'v-' + name));
   $$('nav a').forEach(a => a.classList.toggle('active', a.dataset.v === name));
+  navSheetSync(name);
   navHint(true);
   hidePop();
   VIEWS[name]();
@@ -2007,7 +2020,7 @@ document.addEventListener('click', e => {
   if (op) { e.preventDefault(); if ($('#modal').open) $('#modal').close(); openBook(op.dataset.open, +op.dataset.page || 0); return; }
   const pr = e.target.closest('[data-practice]');
   const exb = e.target.closest('[data-exam]');
-  if (exb) { e.preventDefault(); if ($('#modal').open) $('#modal').close(); startExam(exb.dataset.exam); return; }
+  if (exb) { e.preventDefault(); if ($('#modal').open) $('#modal').close(); startExam(exb.dataset.exam, !!exb.dataset.short); return; }
   if (pr) { e.preventDefault(); if ($('#modal').open) $('#modal').close(); startPractice(pr.dataset.practice.split(','), pr.dataset.ptitle); return; }
   const ex = e.target.closest('[data-ex]');
   if (ex) { openExercise(ex.dataset.ex); return; }
@@ -2057,3 +2070,84 @@ function navHint(center) {
 }
 document.querySelector('.topbar nav')?.addEventListener('scroll', () => navHint(false), { passive: true });
 window.addEventListener('resize', () => navHint(false));
+
+/* =====================================================================
+   SỔ CÂU SAI: dạng nào làm sai (lần đầu) thì ghi lại, làm đúng thì gạch bớt.
+   DB.miss[id] = { c: số lần cần làm đúng nữa (0–2), ts }  – c = 0 là đã sạch
+   ===================================================================== */
+function updateMiss(qs) {
+  const M = DB.miss || (DB.miss = {}), now = Date.now();
+  qs.forEach(q => {
+    const m = M[q.id];
+    if (!q.first) M[q.id] = { c: Math.min(2, (m ? m.c : 0) + 1), ts: now };
+    else if (m && m.c > 0) M[q.id] = { c: m.c - 1, ts: now };
+  });
+}
+function missIds(subj, n = 10) {
+  const M = DB.miss || {};
+  return Object.keys(M).filter(id => M[id].c > 0 && SKILL[id] && (!subj || SKILL[id].subj === subj))
+    .sort((a, b) => M[b].c - M[a].c || M[b].ts - M[a].ts).slice(0, n);
+}
+function missBookHTML() {
+  const all = missIds(null, 99);
+  if (!all.length) return '';
+  const by = {};
+  all.forEach(id => { const sj = SKILL[id].subj; by[sj] = (by[sj] || 0) + 1; });
+  return `<div class="miss-book"><span class="mb-ic">📕</span>
+    <span class="mb-tx"><b>Sổ câu sai: ${all.length} dạng em còn hay sai</b>
+      <small>${Object.entries(by).map(([sj, k]) => `${SUBJ[sj].icon} ${k}`).join(' · ')} · làm đúng 1–2 lần là dạng đó được gạch khỏi sổ</small></span>
+    <button class="btn primary sm" data-practice="${missIds().join(',')}" data-ptitle="Làm lại câu sai">🔁 Làm lại</button></div>`;
+}
+
+/* =====================================================================
+   CHUỖI NGÀY HỌC: mốc thưởng (mỗi mốc mở khoá một chú nhím)
+   ===================================================================== */
+const STREAK_MS = [
+  { d: 3, ic: '🌱', name: 'Nhím con' }, { d: 7, ic: '🦔', name: 'Nhím chăm chỉ' }, { d: 14, ic: '⭐', name: 'Nhím ngôi sao' },
+  { d: 30, ic: '👑', name: 'Nhím vua' }, { d: 60, ic: '💎', name: 'Nhím kim cương' }, { d: 100, ic: '🏆', name: 'Nhím huyền thoại' },
+];
+/* gọi sau khi ghi hoạt động hôm nay: trả về mốc vừa đạt (chỉ một lần mỗi mốc mỗi chuỗi) */
+function streakMilestoneNow() {
+  const n = calcStreak(), ms = STREAK_MS.filter(m => m.d === n)[0];
+  if (!ms) return null;
+  const key = today() + ':' + n;
+  if (DB.streakSeen === key) return null;
+  DB.streakSeen = key;
+  return ms;
+}
+function streakMsHTML(ms) {
+  if (!ms) return '';
+  const nx = STREAK_MS.find(m => m.d > ms.d);
+  return `<div class="streak-ms"><span class="sm-ic">${ms.ic}</span><span><b>🔥 ${ms.d} ngày học liên tiếp!</b>
+    <small>Em mở khoá <b>${esc(ms.name)}</b>.${nx ? ` Mốc tiếp theo: ${nx.ic} ${nx.d} ngày.` : ''}</small></span></div>`;
+}
+function nextMsText() {
+  const n = calcStreak(), nx = STREAK_MS.find(m => m.d > n);
+  if (!nx) return '';
+  const learnedToday = !!DB.activity[today()];
+  return `<br>${!learnedToday && n ? '<b style="color:#c2410c">Học hôm nay để giữ chuỗi!</b> · ' : ''}Mốc tiếp: ${nx.ic} ${nx.d} ngày (còn ${nx.d - n})`;
+}
+
+/* =====================================================================
+   MENU GỌN TRÊN ĐIỆN THOẠI: 4 mục chính + nút ☰ Thêm mở bảng các mục còn lại
+   ===================================================================== */
+function navSheetSync(name) {
+  const sh = $('#navSheet'), btn = $('#navMore');
+  if (!sh || !btn) return;
+  if (!sh.dataset.built) {
+    sh.innerHTML = '<div class="ns-grid">' + $$('.topbar nav a:not(.m-main)').map(a => `<a href="${a.getAttribute('href')}" data-v="${a.dataset.v}"${a.classList.contains('tutor-link') ? ' class="tutor-link"' : ''}>${a.innerHTML}</a>`).join('') + '</div>';
+    sh.dataset.built = '1';
+    btn.onclick = () => navSheetOpen(sh.hidden);
+    sh.onclick = e => { if (e.target === sh || e.target.closest('a')) navSheetOpen(false); };
+  }
+  $$('a', sh).forEach(a => a.classList.toggle('active', a.dataset.v === name));
+  const inMain = !!$(`.topbar nav a.m-main[data-v="${name}"]`);
+  btn.classList.toggle('active', !inMain);
+  navSheetOpen(false);
+}
+function navSheetOpen(on) {
+  const sh = $('#navSheet'); if (!sh) return;
+  sh.hidden = !on;
+  document.body.classList.toggle('nav-open', !!on);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) navSheetOpen(false); });
