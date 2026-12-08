@@ -561,6 +561,8 @@ function openExercise(id) {
 /* =====================================================================
    TRÌNH ĐỌC SÁCH (PDF.js)
    ===================================================================== */
+/* máy cảm ứng (điện thoại, máy tính bảng): ngón tay dùng để cuộn / vuốt trang, chỉ cắt đoạn khi bấm ✂️ */
+const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const R = { path: null, pdf: null, page: 1, total: 0, scale: 1, fit: true, task: null, crop: false, noText: true, pending: null, loadP: null };
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 const bookUrl = p => '/' + p.split('/').map(encodeURIComponent).join('/');
@@ -694,7 +696,7 @@ async function renderPage() {
   if (seq !== renderSeq) return;
   R.noText = !tc.items.some(i => i.str && i.str.trim());
   $('#scanHint').hidden = !R.noText;
-  if (R.noText) setCrop(true);
+  if (R.noText && !TOUCH) setCrop(true);
   else {
     tl.style.setProperty('--scale-factor', vp.scale);
     pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] });
@@ -775,7 +777,7 @@ function renderSide() {
       <button class="btn" id="sEx" title="Thêm bài tập ở trang này">✏️ Bài tập</button>
       <button class="btn" id="sCard" title="Tạo thẻ nhớ">🃏 Thẻ nhớ</button>
     </div>
-    <p class="side-tip">💡 Nhanh hơn: ${R.noText ? '<b>kéo chuột hoặc ngón tay khoanh vùng</b> trên trang' : 'bôi đen chữ, hoặc bấm ✂️ để khoanh vùng'} → chọn Ghi chú / Bài tập / Thẻ nhớ. Ảnh đoạn đó sẽ thành trích dẫn.</p>
+    <p class="side-tip">💡 Nhanh hơn: ${R.noText ? (TOUCH ? 'bấm <b>✂️ Cắt đoạn</b> rồi <b>kéo ngón tay khoanh vùng</b> trên trang' : '<b>kéo chuột khoanh vùng</b> trên trang') : 'bôi đen chữ, hoặc bấm ✂️ để khoanh vùng'} → chọn Ghi chú / Bài tập / Thẻ nhớ. Ảnh đoạn đó sẽ thành trích dẫn.</p>
     <h4>Trang này · ${pageLabel(p, pg)}</h4>
     ${here || '<p class="muted" style="font-size:13.5px">Chưa có gì ở trang này.</p>'}
     <h4>Cả cuốn · ${exs.length} bài tập · ${notes.length} ghi chú · ${cards.length} thẻ</h4>
@@ -806,6 +808,7 @@ function renderToc() {
       save(); renderToc(); renderSide(); return;
     }
     goPage(toc[i].page);
+    if (window.innerWidth <= 1100) $('#v-doc').classList.remove('show-left'); // điện thoại: đóng mục lục để thấy trang
   }));
   highlightToc();
 }
@@ -836,6 +839,16 @@ function initReader() {
   $('#bookSelect').onchange = e => e.target.value && openBook(e.target.value);
   $('#pgPrev').onclick = () => goPage(R.page - 1);
   $('#pgNext').onclick = () => goPage(R.page + 1);
+  // điện thoại: vuốt ngang để lật trang (khi trang vừa khung, không đang cắt đoạn)
+  let swp = null;
+  $('#viewer').addEventListener('touchstart', e => { swp = !R.crop && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+  $('#viewer').addEventListener('touchend', e => {
+    if (!swp || !R.pdf) return;
+    const t = e.changedTouches[0], dx = t.clientX - swp.x, dy = t.clientY - swp.y, v = $('#viewer');
+    const canScrollX = v.scrollWidth > v.clientWidth + 4;
+    if (!canScrollX && Math.abs(dx) > 60 && Math.abs(dy) < 50 && Date.now() - swp.t < 700) goPage(R.page + (dx < 0 ? 1 : -1));
+    swp = null;
+  });
   $('#pgInput').onchange = e => goPage(+e.target.value);
   $('#zoomIn').onclick = () => { R.fit = false; R.scale = Math.min(4, R.scale * 1.15); renderPage(); };
   $('#zoomOut').onclick = () => { R.fit = false; R.scale = Math.max(0.3, R.scale / 1.15); renderPage(); };
@@ -896,6 +909,7 @@ function initReader() {
     if (!b || !R.pending) return;
     const base = { path: R.path, page: R.page, ...R.pending };
     R.pending = null; hidePop();
+    if (TOUCH) setCrop(false);
     window.getSelection()?.removeAllRanges();
     if (b.dataset.sel === 'note') editNote(base);
     else if (b.dataset.sel === 'ex') editExercise(base);
@@ -1335,6 +1349,14 @@ function renderTutor() {
   const el = $('#v-giasu');
   if (!isTutor()) {
     const first = !DB.settings.tutorPin;
+    if (first && PHONE) {
+      // điện thoại học sinh không được tự đặt PIN (nếu không em tự mở được lời giải, tự chấm bài)
+      el.innerHTML = `<div class="wrap" style="max-width:420px"><div class="panel" style="margin-top:30px">
+        <h1>👩‍🏫 Góc gia sư</h1>
+        <p>Điện thoại này chưa có mã PIN của gia sư.</p>
+        <p class="muted">Gia sư đặt mã PIN trên máy tính (Góc gia sư), rồi gửi file tiến trình qua Zalo. Em nhận file ở <a href="#/traodoi">🔄 Trao đổi</a> là điện thoại có mã PIN, gia sư vào được bằng mã đó.</p></div></div>`;
+      return;
+    }
     el.innerHTML = `<div class="wrap" style="max-width:420px"><div class="panel" style="margin-top:30px">
       <h1>👩‍🏫 Góc gia sư</h1>
       <p class="muted">${first ? 'Lần đầu: đặt mã PIN để học sinh không tự mở được lời giải và phần chấm bài.' : 'Nhập mã PIN của gia sư.'}</p>
@@ -1929,6 +1951,7 @@ function route() {
   const name = currentView();
   $$('.view').forEach(e => (e.hidden = e.id !== 'v-' + name));
   $$('nav a').forEach(a => a.classList.toggle('active', a.dataset.v === name));
+  navHint(true);
   hidePop();
   VIEWS[name]();
 }
@@ -1978,3 +2001,14 @@ async function init() {
   route();
 }
 init();
+
+/* điện thoại: thanh menu dưới cuộn ngang được – làm mờ mép phải khi còn mục khuất, và đưa mục đang mở vào giữa */
+function navHint(center) {
+  const n = document.querySelector('.topbar nav');
+  if (!n) return;
+  if (center) { const a = n.querySelector('a.active'); if (a && n.scrollWidth > n.clientWidth) n.scrollTo({ left: a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2, behavior: 'smooth' }); }
+  const upd = () => document.body.classList.toggle('navmore', getComputedStyle(n).position === 'fixed' && n.scrollLeft + n.clientWidth < n.scrollWidth - 8);
+  upd(); setTimeout(upd, 400);
+}
+document.querySelector('.topbar nav')?.addEventListener('scroll', () => navHint(false), { passive: true });
+window.addEventListener('resize', () => navHint(false));

@@ -682,3 +682,19 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #1865f2; outline-
   .lt-ch { min-height: 48px; }
   .btn { min-height: 38px; }
 }
+
+/* điện thoại: nút cuối hộp thoại xuống dòng, không bị tràn ra ngoài */
+.m-foot { flex-wrap: wrap; }
+#modalExtra { display: flex; gap: 8px; flex-wrap: wrap; margin-right: auto; }
+@media (max-width: 560px) {
+  .m-foot { padding: 10px 12px 12px; }
+  #modalExtra { width: 100%; margin-right: 0; }
+  #modalExtra .btn { flex: 1; }
+}
+
+/* điện thoại: báo còn mục menu khuất bên phải */
+@media (max-width: 760px) {
+  body.navmore::after { content: '›'; position: fixed; right: 0; bottom: 0; height: 62px; width: 34px; z-index: 31; pointer-events: none;
+    display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; font-size: 26px; font-weight: 700; color: #1865f2;
+    background: linear-gradient(90deg, rgba(255,255,255,0), #fff 65%); margin-bottom: env(safe-area-inset-bottom); }
+}
