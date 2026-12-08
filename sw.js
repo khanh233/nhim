@@ -1,5 +1,5 @@
-/* Cho app chạy không cần mạng: lưu sẵn các file của app. Có mạng thì lấy bản mới nhất. */
-const CACHE = 'nhim-app-v3';
+/* Cho app cháº¡y khÃ´ng cáº§n máº¡ng: lÆ°u sáºµn cÃ¡c file cá»§a app. CÃ³ máº¡ng thÃ¬ láº¥y báº£n má»›i nháº¥t. */
+const CACHE = 'nhim-app-v4';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'dien-thoai.js', 'bao-cao.js', 'muc-luc.js', 'ky-nang.js', 'ky-nang-anh.js', 'ky-nang-mon.js',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'manifest.webmanifest', 'icon/icon-192.png', 'icon/icon-512.png', 'phien-ban.txt'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
@@ -7,7 +7,7 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  // mạng trước (lấy bản mới), quá 4 giây hoặc mất mạng thì dùng bản đã lưu
+  // máº¡ng trÆ°á»›c (láº¥y báº£n má»›i), quÃ¡ 4 giÃ¢y hoáº·c máº¥t máº¡ng thÃ¬ dÃ¹ng báº£n Ä‘Ã£ lÆ°u
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {

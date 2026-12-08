@@ -567,7 +567,7 @@ const bookUrl = p => '/' + p.split('/').map(encodeURIComponent).join('/');
 
 async function openBook(p, page) {
   if (!p) return;
-  if (!fileExists(p)) { toast(PHONE ? 'Sách này chưa có trên điện thoại – vào 🔄 Trao đổi để thêm sách' : 'Không thấy file sách này trong thư mục Nhim'); return; }
+  if (!fileExists(p)) { toast(PHONE ? 'Sách này chưa có trên điện thoại – vào 📚 Sách để thêm file PDF' : 'Không thấy file sách này trong thư mục Nhim'); return; }
   if (location.hash !== '#/doc') location.hash = '#/doc';
   const ok = await ensureLoaded(p);
   if (ok && R.path === p) goPage(page || book(p).lastPage || 1);
@@ -775,7 +775,7 @@ function renderSide() {
       <button class="btn" id="sEx" title="Thêm bài tập ở trang này">✏️ Bài tập</button>
       <button class="btn" id="sCard" title="Tạo thẻ nhớ">🃏 Thẻ nhớ</button>
     </div>
-    <p class="side-tip">💡 Nhanh hơn: ${R.noText ? '<b>kéo chuột khoanh vùng</b> trên trang' : 'bôi đen chữ, hoặc bấm ✂️ để khoanh vùng'} → chọn Ghi chú / Bài tập / Thẻ nhớ. Ảnh đoạn đó sẽ thành trích dẫn.</p>
+    <p class="side-tip">💡 Nhanh hơn: ${R.noText ? '<b>kéo chuột hoặc ngón tay khoanh vùng</b> trên trang' : 'bôi đen chữ, hoặc bấm ✂️ để khoanh vùng'} → chọn Ghi chú / Bài tập / Thẻ nhớ. Ảnh đoạn đó sẽ thành trích dẫn.</p>
     <h4>Trang này · ${pageLabel(p, pg)}</h4>
     ${here || '<p class="muted" style="font-size:13.5px">Chưa có gì ở trang này.</p>'}
     <h4>Cả cuốn · ${exs.length} bài tập · ${notes.length} ghi chú · ${cards.length} thẻ</h4>
@@ -860,7 +860,7 @@ function initReader() {
     st = { x: e.clientX - r.left, y: e.clientY - r.top, r, cur: null };
     Object.assign(box.style, { left: st.x + 'px', top: st.y + 'px', width: '0px', height: '0px' });
     box.hidden = false;
-    layer.setPointerCapture(e.pointerId);
+    try { layer.setPointerCapture(e.pointerId); } catch { /* */ }
   });
   layer.addEventListener('pointermove', e => {
     if (!st) return;
@@ -906,7 +906,7 @@ function renderReaderView() {
   renderBookSelect();
   if (!R.path) {
     if (DB.last && fileExists(DB.last.path)) { openBook(DB.last.path, DB.last.page); return; }
-    $('#pdfStatus').textContent = FILES.length ? 'Chọn một cuốn sách ở ô phía trên bên trái để bắt đầu học.' : 'Chưa có sách. Hãy chép file PDF vào thư mục Nhim.';
+    $('#pdfStatus').textContent = FILES.length ? 'Chọn một cuốn sách ở ô phía trên bên trái để bắt đầu học.' : PHONE ? 'Chưa có sách trên điện thoại. Vào 📚 Sách, bấm ➕ Thêm sách và chọn file PDF.' : 'Chưa có sách. Hãy chép file PDF vào thư mục Nhim.';
   }
   renderSide(); renderToc();
   if (R.pdf) renderPage();
@@ -1130,7 +1130,7 @@ function renderCourses() {
 /* ---------- SÁCH ---------- */
 function renderLibrary() {
   const el = $('#v-thuvien');
-  if (!SERVER) { el.innerHTML = '<div class="wrap"><h1>📚 Sách</h1><div class="panel">App chưa chạy qua file <b>Mo-app.bat</b> nên chưa đọc được sách.</div></div>'; return; }
+  if (!SERVER && !PHONE) { el.innerHTML = '<div class="wrap"><h1>📚 Sách</h1><div class="panel">App chưa chạy qua file <b>Mo-app.bat</b> nên chưa đọc được sách.</div></div>'; return; }
   el.innerHTML = `<div class="wrap">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h1>📚 Sách</h1>
       <p class="muted" style="margin:0">${PHONE ? `${FILES.length} cuốn trên điện thoại. Thêm sách: bấm nút bên cạnh rồi chọn file PDF.` : `${FILES.length} cuốn trong thư mục Nhim. Thêm sách: chép file PDF vào thư mục rồi bấm Quét lại.`}</p></div>
